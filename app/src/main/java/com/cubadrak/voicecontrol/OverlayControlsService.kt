@@ -146,13 +146,16 @@ class OverlayControlsService : Service() {
         val centerX = layout.x + dp(BUTTON_SIZE_DP) / 2
         val centerY = layout.y + dp(BUTTON_SIZE_DP) / 2
 
-        button.visibility = View.INVISIBLE
+        val originalFlags = layout.flags
+        layout.flags = originalFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        windowManager.updateViewLayout(button, layout)
         handler.postDelayed({
             accessibility.tapAt(centerX.toFloat(), centerY.toFloat())
             handler.postDelayed({
-                if (button.isAttachedToWindow) button.visibility = View.VISIBLE
-            }, 260)
-        }, 80)
+                layout.flags = originalFlags
+                if (button.isAttachedToWindow) windowManager.updateViewLayout(button, layout)
+            }, 220)
+        }, 60)
         return true
     }
 
