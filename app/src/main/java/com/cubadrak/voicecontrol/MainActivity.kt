@@ -39,6 +39,13 @@ class MainActivity : Activity() {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             } else status.text = "Permiso de superposición concedido."
         })
+        root.addView(actionButton("Mostrar botones flotantes 1 · 2 · 3") {
+            showFloatingControls()
+        })
+        root.addView(actionButton("Ocultar botones flotantes") {
+            stopService(Intent(this, OverlayControlsService::class.java))
+            status.text = "Controles flotantes ocultos."
+        })
         root.addView(actionButton("Escuchar un comando") { listenOnce() })
         root.addView(actionButton("Abrir WhatsApp") { openApp("com.whatsapp") })
         root.addView(actionButton("Abrir Instagram") { openApp("com.instagram.android") })
@@ -48,6 +55,16 @@ class MainActivity : Activity() {
 
     private fun actionButton(label: String, action: () -> Unit) =
         Button(this).apply { text = label; setOnClickListener { action() } }
+
+    private fun showFloatingControls() {
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            status.text = "Primero concede el permiso de controles flotantes."
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            return
+        }
+        startService(Intent(this, OverlayControlsService::class.java))
+        status.text = "Tres controles pequeños están visibles. Arrástralos para colocarlos."
+    }
 
     private fun listenOnce() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -82,13 +99,26 @@ class MainActivity : Activity() {
                 VoiceAccessibilityService.instance?.scrollUp() ?: showAccessibilityHint()
             command == "baja" || command.contains("baja la pantalla") ->
                 VoiceAccessibilityService.instance?.scrollDown() ?: showAccessibilityHint()
-            command.contains("presionar uno") || command.contains("presiona uno") ->
-                status.text = "Botón 1: falta configurar su posición."
-            command.contains("presionar dos") || command.contains("presiona dos") ->
-                status.text = "Botón 2: falta configurar su posición."
-            command.contains("presionar tres") || command.contains("presiona tres") ->
-                status.text = "Botón 3: falta configurar su posición."
+            command.contains("presionar uno") || command.contains("presiona uno") || command == "uno" ->
+                pressFloatingButton(1)
+            command.contains("presionar dos") || command.contains("presiona dos") || command == "dos" ->
+                pressFloatingButton(2)
+            command.contains("presionar tres") || command.contains("presiona tres") || command == "tres" ->
+                pressFloatingButton(3)
             else -> status.text = "Comando no reconocido: $raw"
+        }
+    }
+
+    private fun pressFloatingButton(number: Int) {
+        val controls = OverlayControlsService.instance
+        if (VoiceAccessibilityService.instance == null) {
+            showAccessibilityHint()
+            return
+        }
+        if (controls?.performButtonTap(number) == true) {
+            status.text = "Ejecutando toque del botón $number."
+        } else {
+            status.text = "Muestra primero los tres botones flotantes."
         }
     }
 
