@@ -11,24 +11,17 @@ import android.os.IBinder
 import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 import kotlin.math.roundToInt
 
-/**
- * Muestra tres controles circulares pequeños y semitransparentes.
- * Se pueden arrastrar y sus posiciones se guardan para la próxima vez.
- */
+/** Tres controles circulares discretos, arrastrables y persistentes. */
 class OverlayControlsService : Service() {
     private lateinit var windowManager: WindowManager
     private val handler = Handler(Looper.getMainLooper())
     private val buttons = mutableMapOf<Int, TextView>()
     private val params = mutableMapOf<Int, WindowManager.LayoutParams>()
-
-    private val preferences by lazy {
-        getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
-    }
+    private val preferences by lazy { getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE) }
 
     override fun onCreate() {
         super.onCreate()
@@ -37,43 +30,40 @@ class OverlayControlsService : Service() {
         createButtons()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        return START_STICKY
-    }
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
 
     private fun createButtons() {
-        val screenWidth = resources.displayMetrics.widthPixels
-        val screenHeight = resources.displayMetrics.heightPixels
+        val width = resources.displayMetrics.widthPixels
+        val height = resources.displayMetrics.heightPixels
         val size = dp(BUTTON_SIZE_DP)
 
         for (number in 1..3) {
             val button = TextView(this).apply {
                 text = number.toString()
-                textSize = 14f
-                setTextColor(Color.argb(245, 255, 255, 255))
+                textSize = 12f
+                setTextColor(Color.argb(225, 255, 255, 255))
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = false
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(Color.argb(112, 25, 31, 42))
-                    setStroke(dp(1), Color.argb(170, 230, 238, 248))
+                    setColor(Color.argb(82, 18, 25, 40))
+                    setStroke(dp(1), Color.argb(125, 225, 235, 255))
                 }
-                elevation = dp(4).toFloat()
+                elevation = dp(3).toFloat()
             }
 
-            val defaultCenterX = screenWidth - size / 2 - dp(14)
-            val defaultCenterY = (screenHeight * (number / 4f)).roundToInt()
-                .coerceIn(size / 2 + dp(8), screenHeight - size / 2 - dp(8))
-            val centerX = preferences.getInt("button_${number}_cx", defaultCenterX)
-                .coerceIn(size / 2, screenWidth - size / 2)
-            val centerY = preferences.getInt("button_${number}_cy", defaultCenterY)
-                .coerceIn(size / 2, screenHeight - size / 2)
+            val defaultX = width - size / 2 - dp(12)
+            val defaultY = (height * (number / 4f)).roundToInt()
+                .coerceIn(size / 2 + dp(8), height - size / 2 - dp(8))
+            val centerX = preferences.getInt("button_${number}_cx", defaultX)
+                .coerceIn(size / 2, width - size / 2)
+            val centerY = preferences.getInt("button_${number}_cy", defaultY)
+                .coerceIn(size / 2, height - size / 2)
 
             val layout = WindowManager.LayoutParams(
-                size,
-                size,
+                size, size,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
@@ -84,7 +74,7 @@ class OverlayControlsService : Service() {
                 y = centerY - size / 2
             }
 
-            attachDragBehavior(number, button, layout, size, screenWidth, screenHeight)
+            attachDragBehavior(number, button, layout, size, width, height)
             windowManager.addView(button, layout)
             buttons[number] = button
             params[number] = layout
@@ -96,29 +86,27 @@ class OverlayControlsService : Service() {
         button: TextView,
         layout: WindowManager.LayoutParams,
         size: Int,
-        screenWidth: Int,
-        screenHeight: Int
+        width: Int,
+        height: Int
     ) {
-        var downRawX = 0f
-        var downRawY = 0f
+        var downX = 0f
+        var downY = 0f
         var startX = 0
         var startY = 0
 
         button.setOnTouchListener { view, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    downRawX = event.rawX
-                    downRawY = event.rawY
+                    downX = event.rawX
+                    downY = event.rawY
                     startX = layout.x
                     startY = layout.y
-                    view.alpha = 0.78f
+                    view.alpha = 0.72f
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    layout.x = (startX + event.rawX - downRawX).roundToInt()
-                        .coerceIn(0, screenWidth - size)
-                    layout.y = (startY + event.rawY - downRawY).roundToInt()
-                        .coerceIn(0, screenHeight - size)
+                    layout.x = (startX + event.rawX - downX).roundToInt().coerceIn(0, width - size)
+                    layout.y = (startY + event.rawY - downY).roundToInt().coerceIn(0, height - size)
                     windowManager.updateViewLayout(view, layout)
                     true
                 }
@@ -135,40 +123,32 @@ class OverlayControlsService : Service() {
         }
     }
 
-    /**
-     * Oculta brevemente el círculo para que el gesto de accesibilidad
-     * llegue a la aplicación que está debajo y luego lo vuelve a mostrar.
-     */
+    /** Desactiva temporalmente la capa para que el toque alcance la app inferior. */
     fun performButtonTap(number: Int): Boolean {
         val button = buttons[number] ?: return false
         val layout = params[number] ?: return false
         val accessibility = VoiceAccessibilityService.instance ?: return false
-        val centerX = layout.x + dp(BUTTON_SIZE_DP) / 2
-        val centerY = layout.y + dp(BUTTON_SIZE_DP) / 2
-
-        val originalFlags = layout.flags
-        layout.flags = originalFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        val size = dp(BUTTON_SIZE_DP)
+        val x = layout.x + size / 2
+        val y = layout.y + size / 2
+        val oldFlags = layout.flags
+        layout.flags = oldFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         windowManager.updateViewLayout(button, layout)
         handler.postDelayed({
-            accessibility.tapAt(centerX.toFloat(), centerY.toFloat())
+            accessibility.tapAt(x.toFloat(), y.toFloat())
             handler.postDelayed({
-                layout.flags = originalFlags
+                layout.flags = oldFlags
                 if (button.isAttachedToWindow) windowManager.updateViewLayout(button, layout)
-            }, 220)
-        }, 60)
+            }, 250)
+        }, 80)
         return true
     }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).roundToInt()
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
 
     override fun onDestroy() {
-        buttons.values.forEach { button ->
-            try {
-                windowManager.removeView(button)
-            } catch (_: Exception) {
-                // La vista pudo ser retirada por Android al cerrar la ventana.
-            }
+        buttons.values.forEach { view ->
+            try { windowManager.removeView(view) } catch (_: Exception) { }
         }
         buttons.clear()
         params.clear()
@@ -180,10 +160,8 @@ class OverlayControlsService : Service() {
 
     companion object {
         private const val PREFERENCES_NAME = "floating_button_positions"
-        private const val BUTTON_SIZE_DP = 40
-
-        @Volatile
-        var instance: OverlayControlsService? = null
+        private const val BUTTON_SIZE_DP = 34
+        @Volatile var instance: OverlayControlsService? = null
             private set
     }
 }
