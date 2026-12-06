@@ -17,13 +17,14 @@ class VoiceAccessibilityService : AccessibilityService() {
         dispatchGesture(gesture, null, null)
     }
 
-    fun scrollUp() = swipe(540f, 1200f, 540f, 450f)
-    fun scrollDown() = swipe(540f, 450f, 540f, 1200f)
+    fun scrollUp() = swipe(0.82f, 0.76f, 0.82f, 0.34f)
+    fun scrollDown() = swipe(0.82f, 0.34f, 0.82f, 0.76f)
 
     private fun swipe(fromX: Float, fromY: Float, toX: Float, toY: Float) {
+        val metrics = resources.displayMetrics
         val path = Path().apply {
-            moveTo(fromX, fromY)
-            lineTo(toX, toY)
+            moveTo(metrics.widthPixels * fromX, metrics.heightPixels * fromY)
+            lineTo(metrics.widthPixels * toX, metrics.heightPixels * toY)
         }
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, 350))
